@@ -16,6 +16,7 @@ if ($stmtFix) {
     $stmtFix->close();
 }
 // --- FIN DEL BLOQUE TEMPORAL ---
+
 // Cerrar sesión
 if (isset($_GET["logout"])) {
     $_SESSION = [];
@@ -79,7 +80,9 @@ if (empty($_SESSION["usuario_id"])):
 <body>
 <header class="barra">
     <a class="marca" href="index.php"><span class="marca-icono">EP</span> Mercado <b>Campitos</b></a>
-    <span class="usuario">Acceso de demostración</span>
+    <span class="usuario">
+        <a href="#creadores">Creadores</a> · Acceso de demostración
+    </span>
 </header>
 
 <main class="contenedor">
@@ -104,6 +107,17 @@ if (empty($_SESSION["usuario_id"])):
             <button class="primario" style="margin-top: 1rem;">Entrar</button>
         </form>
         <p class="nota" style="margin-top: 1rem;">Demo: <b>demo@campitos.edu.mx</b> / <b>password123</b></p>
+    </section>
+
+    <section class="seccion" id="creadores" style="max-width: 720px; margin: 2rem auto;">
+        <div class="encabezado-seccion">
+            <h2>Creadores</h2>
+            <span>Autoría de la bina</span>
+        </div>
+        <div class="datos-cuenta">
+            <div><span>Integrante 1</span><strong>Fabian Emir Pineda Hernandez</strong></div>
+            <div><span>Integrante 2</span><strong>Santiago Valentin Encarnacion Francisco</strong></div>
+        </div>
     </section>
 </main>
 </body>
@@ -151,9 +165,88 @@ function guardarContactoFrecuente($conexion, $usuario_id, $clabe, $alias) {
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $accion = $_POST["accion"] ?? "";
-    $monto = isset($_POST["monto"]) ? (float)$_POST["monto"] : 0;
 
-    if ($accion === "ingresar" || $accion === "retirar" || $accion === "transferir" || $accion === "recargar") {
+    // CRUD adicional: Editar descripción de un movimiento
+    if ($accion === "editar_movimiento") {
+        $movId = (int)($_POST["movimiento_id"] ?? 0);
+        $nuevaDesc = trim($_POST["descripcion"] ?? "");
+        if ($movId <= 0 || $nuevaDesc === "") {
+            $mensaje = "Escribe una descripción válida para actualizar el movimiento.";
+            $tipo_mensaje = "error";
+        } else {
+            $stmt = $conexion->prepare(
+                "UPDATE movimientos SET descripcion = ? WHERE id = ? AND usuario_id = ?"
+            );
+            $stmt->bind_param("sii", $nuevaDesc, $movId, $usuario_id);
+            $stmt->execute();
+            $afectadas = $stmt->affected_rows;
+            $stmt->close();
+
+            if ($afectadas > 0) {
+                $mensaje = "Movimiento actualizado correctamente.";
+            } else {
+                $mensaje = "No se encontró el movimiento o no hubo cambios.";
+                $tipo_mensaje = "error";
+            }
+        }
+    }
+    // CRUD adicional: Eliminar/cancelar registro de movimiento
+    elseif ($accion === "eliminar_movimiento") {
+        $movId = (int)($_POST["movimiento_id"] ?? 0);
+        if ($movId <= 0) {
+            $mensaje = "Movimiento no válido.";
+            $tipo_mensaje = "error";
+        } else {
+            $stmt = $conexion->prepare(
+                "DELETE FROM movimientos WHERE id = ? AND usuario_id = ?"
+            );
+            $stmt->bind_param("ii", $movId, $usuario_id);
+            $stmt->execute();
+            $afectadas = $stmt->affected_rows;
+            $stmt->close();
+
+            if ($afectadas > 0) {
+                $mensaje = "Registro de movimiento eliminado.";
+            } else {
+                $mensaje = "No se pudo eliminar el movimiento.";
+                $tipo_mensaje = "error";
+            }
+        }
+    }
+    // CRUD adicional: Editar alias de contacto frecuente
+    elseif ($accion === "editar_contacto") {
+        $contactoId = (int)($_POST["contacto_id"] ?? 0);
+        $nuevoAlias = trim($_POST["alias"] ?? "");
+        if ($contactoId <= 0 || $nuevoAlias === "") {
+            $mensaje = "Ingresa un alias válido para el contacto.";
+            $tipo_mensaje = "error";
+        } else {
+            $stmt = $conexion->prepare(
+                "UPDATE contactos_frecuentes SET alias = ? WHERE id = ? AND usuario_id = ?"
+            );
+            $stmt->bind_param("sii", $nuevoAlias, $contactoId, $usuario_id);
+            $stmt->execute();
+            $stmt->close();
+            $mensaje = "Contacto frecuente actualizado.";
+        }
+    }
+    // CRUD adicional: Eliminar contacto frecuente
+    elseif ($accion === "eliminar_contacto") {
+        $contactoId = (int)($_POST["contacto_id"] ?? 0);
+        if ($contactoId > 0) {
+            $stmt = $conexion->prepare(
+                "DELETE FROM contactos_frecuentes WHERE id = ? AND usuario_id = ?"
+            );
+            $stmt->bind_param("ii", $contactoId, $usuario_id);
+            $stmt->execute();
+            $stmt->close();
+            $mensaje = "Contacto frecuente eliminado.";
+        }
+    }
+    // Operaciones principales de saldo
+    elseif ($accion === "ingresar" || $accion === "retirar" || $accion === "transferir" || $accion === "recargar") {
+        $monto = isset($_POST["monto"]) ? (float)$_POST["monto"] : 0;
+
         if ($monto <= 0 || $monto > 100000) {
             $mensaje = "Ingresa una cantidad válida.";
             $tipo_mensaje = "error";
@@ -235,7 +328,7 @@ $contactos = $contactosStmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $contactosStmt->close();
 
 $historial = $conexion->prepare(
-    "SELECT tipo, descripcion, monto, fecha FROM movimientos WHERE usuario_id = ? ORDER BY fecha DESC LIMIT 20"
+    "SELECT id, tipo, descripcion, monto, fecha FROM movimientos WHERE usuario_id = ? ORDER BY fecha DESC LIMIT 20"
 );
 $historial->bind_param("i", $usuario_id);
 $historial->execute();
@@ -254,7 +347,7 @@ $historial->close();
 <header class="barra">
     <a class="marca" href="index.php"><span class="marca-icono">EP</span> Mercado <b>Campitos</b></a>
     <span class="usuario">
-        Hola, <?= htmlspecialchars($usuario["nombre"]) ?> · <a href="index.php?logout=1">Cerrar sesión</a>
+        Hola, <?= htmlspecialchars($usuario["nombre"]) ?> · <a href="#creadores">Creadores</a> · <a href="index.php?logout=1">Cerrar sesión</a>
     </span>
 </header>
 
@@ -292,6 +385,7 @@ $historial->close();
             <button class="accion" data-modal="modal-nip"><span class="icono">•••</span>Buscar tu NIP</button>
             <a class="accion" href="#actividades"><span class="icono">▤</span>Ver actividades</a>
             <button class="accion" data-modal="modal-recargar"><span class="icono">▯</span>Recargar teléfono</button>
+            <a class="accion" href="#creadores"><span class="icono">★</span>Creadores</a>
         </div>
     </section>
 
@@ -304,14 +398,47 @@ $historial->close();
         </div>
     </section>
 
+    <section class="seccion" id="contactos">
+        <div class="encabezado-seccion"><h2>Contactos frecuentes</h2><span>Gestionar alias o eliminar</span></div>
+        <div class="tabla-contenedor">
+            <table>
+                <thead><tr><th>Alias</th><th>CLABE</th><th>Envíos</th><th>Acciones</th></tr></thead>
+                <tbody>
+                <?php if (empty($contactos)): ?>
+                    <tr><td colspan="4" class="vacio">Todavía no tienes contactos frecuentes.</td></tr>
+                <?php else: foreach ($contactos as $c): ?>
+                    <tr>
+                        <td><?= htmlspecialchars($c["alias"]) ?></td>
+                        <td><?= htmlspecialchars($c["clabe"]) ?></td>
+                        <td><?= (int)$c["veces_enviado"] ?></td>
+                        <td>
+                            <form method="POST" style="display:inline-flex; gap:0.4rem; flex-wrap:wrap;">
+                                <input type="hidden" name="accion" value="editar_contacto">
+                                <input type="hidden" name="contacto_id" value="<?= (int)$c["id"] ?>">
+                                <input type="text" name="alias" value="<?= htmlspecialchars($c["alias"]) ?>" required style="max-width:140px;">
+                                <button type="submit">Guardar</button>
+                            </form>
+                            <form method="POST" style="display:inline;">
+                                <input type="hidden" name="accion" value="eliminar_contacto">
+                                <input type="hidden" name="contacto_id" value="<?= (int)$c["id"] ?>">
+                                <button type="submit">Eliminar</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <section class="seccion" id="actividades">
         <div class="encabezado-seccion"><h2>Últimos movimientos</h2><span>Hasta 20 registros</span></div>
         <div class="tabla-contenedor">
             <table>
-                <thead><tr><th>Actividad</th><th>Descripción</th><th>Fecha</th><th>Monto</th></tr></thead>
+                <thead><tr><th>Actividad</th><th>Descripción</th><th>Fecha</th><th>Monto</th><th>Acciones</th></tr></thead>
                 <tbody>
                 <?php if ($actividades->num_rows === 0): ?>
-                    <tr><td colspan="4" class="vacio">Todavía no tienes movimientos.</td></tr>
+                    <tr><td colspan="5" class="vacio">Todavía no tienes movimientos.</td></tr>
                 <?php else: while ($mov = $actividades->fetch_assoc()): ?>
                     <tr>
                         <td><?= htmlspecialchars($mov["tipo"]) ?></td>
@@ -320,13 +447,36 @@ $historial->close();
                         <td class="<?= $mov["monto"] >= 0 ? "positivo" : "negativo" ?>">
                             <?= $mov["monto"] >= 0 ? "+" : "−" ?>$<?= number_format(abs((float)$mov["monto"]), 2) ?>
                         </td>
+                        <td>
+                            <form method="POST" style="display:inline-flex; gap:0.4rem; flex-wrap:wrap;">
+                                <input type="hidden" name="accion" value="editar_movimiento">
+                                <input type="hidden" name="movimiento_id" value="<?= (int)$mov["id"] ?>">
+                                <input type="text" name="descripcion" value="<?= htmlspecialchars($mov["descripcion"]) ?>" required style="max-width:180px;">
+                                <button type="submit">Actualizar</button>
+                            </form>
+                            <form method="POST" style="display:inline;">
+                                <input type="hidden" name="accion" value="eliminar_movimiento">
+                                <input type="hidden" name="movimiento_id" value="<?= (int)$mov["id"] ?>">
+                                <button type="submit">Eliminar</button>
+                            </form>
+                        </td>
                     </tr>
                 <?php endwhile; endif; ?>
                 </tbody>
             </table>
         </div>
     </section>
-    <footer> Chivas el mejor equipo de la liga mx.
+
+    <section class="seccion" id="creadores">
+        <div class="encabezado-seccion"><h2>Creadores</h2><span>Autoría de la bina</span></div>
+        <div class="datos-cuenta">
+            <div><span>Integrante 1</span><strong>Fabian Emir Pineda Hernandez</strong></div>
+            <div><span>Integrante 2</span><strong>Santiago Valentin Encarnacion Francisco</strong></div>
+        </div>
+    </section>
+
+    <footer>
+        Chivas el mejor equipo de la liga mx. · <a href="#creadores">Creadores</a>
     </footer>
 </main>
 
